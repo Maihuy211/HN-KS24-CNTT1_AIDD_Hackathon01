@@ -1,5 +1,6 @@
 package com.clinicq.controller;
 
+import com.clinicq.dto.CheckInRequest;
 import com.clinicq.dto.CreateAppointmentRequest;
 import com.clinicq.model.Appointment;
 import com.clinicq.service.AppointmentService;
@@ -30,5 +31,12 @@ public class AppointmentController {
   public ResponseEntity<Map<String, Appointment>> createAppointment(@RequestBody CreateAppointmentRequest request) {
     Appointment created = appointmentService.createAppointment(request);
     return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("appointment", created));
+  }
+
+  @PostMapping("/{id}/check-in")
+  public Map<String, Appointment> checkIn(
+      @PathVariable Long id,
+      @RequestBody(required = false) CheckInRequest request) {
+    return Map.of("appointment", appointmentService.checkIn(id, request));
   }
 }

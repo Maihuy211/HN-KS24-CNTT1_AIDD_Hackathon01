@@ -1,9 +1,13 @@
 package com.clinicq.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.clinicq.dto.CheckInRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.exception.GlobalExceptionHandler;
 import com.clinicq.model.Appointment;
@@ -20,6 +24,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AppointmentController.class)
@@ -68,5 +73,67 @@ class ClinicQControllerTest {
     mockMvc.perform(get("/api/appointments").param("specialty", "CARDIOLOGY"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error").value("Invalid specialty filter"));
+  }
+
+  @Test
+  void postCheckIn_validArrivalReturns200() throws Exception {
+    Doctor doc = new Doctor();
+    doc.setId(1L);
+    doc.setName("Nguyen Thi Lan");
+    doc.setSpecialty(Specialty.GENERAL);
+    doc.setConsultationFee(150000);
+
+    Appointment appt = new Appointment();
+    appt.setId(1L);
+    appt.setDoctor(doc);
+    appt.setPatientName("Nguyen Van An");
+    appt.setAppointmentDate(LocalDate.of(2026, 12, 23));
+    appt.setStartTime(LocalTime.of(8, 0));
+    appt.setConsultationFee(150000);
+    appt.setArrivalTime(LocalTime.of(7, 55));
+    appt.setStatus(AppointmentStatus.CHECKED_IN);
+
+    when(appointmentService.checkIn(eq(1L), any(CheckInRequest.class))).thenReturn(appt);
+
+    mockMvc.perform(post("/api/appointments/1/check-in")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"arrivalTime\":\"07:55\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.appointment.status").value("CHECKED_IN"))
+        .andExpect(jsonPath("$.appointment.arrivalTime").value("07:55"));
+  }
+
+  @Test
+  void postCheckIn_lateArrivalReturns409JsonError() throws Exception {
+    when(appointmentService.checkIn(eq(12L), any(CheckInRequest.class)))
+        .thenThrow(new ApiException(HttpStatus.CONFLICT, "Patient arrived more than 15 minutes late"));
+
+    mockMvc.perform(post("/api/appointments/12/check-in")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"arrivalTime\":\"10:46\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").value("Patient arrived more than 15 minutes late"));
+  }
+
+  @Test
+  void postCheckIn_missingBodyReturns400JsonError() throws Exception {
+    when(appointmentService.checkIn(eq(1L), any()))
+        .thenThrow(new ApiException(HttpStatus.BAD_REQUEST, "arrivalTime must be a valid HH:mm time"));
+
+    mockMvc.perform(post("/api/appointments/1/check-in"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("arrivalTime must be a valid HH:mm time"));
+  }
+
+  @Test
+  void postCheckIn_notFoundReturns404JsonError() throws Exception {
+    when(appointmentService.checkIn(eq(999L), any()))
+        .thenThrow(new ApiException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+    mockMvc.perform(post("/api/appointments/999/check-in")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"arrivalTime\":\"08:00\"}"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").value("Appointment not found"));
   }
 }

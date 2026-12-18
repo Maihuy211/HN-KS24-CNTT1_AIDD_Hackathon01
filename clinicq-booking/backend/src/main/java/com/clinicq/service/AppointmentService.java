@@ -1,5 +1,6 @@
 package com.clinicq.service;
 
+import com.clinicq.dto.CheckInRequest;
 import com.clinicq.dto.CreateAppointmentRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.model.Appointment;
@@ -16,6 +17,7 @@ import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AppointmentService {
@@ -23,6 +25,7 @@ public class AppointmentService {
   public static final LocalTime MORNING_LAST_SLOT = LocalTime.of(11, 30);
   public static final LocalTime AFTERNOON_FIRST_SLOT = LocalTime.of(13, 30);
   public static final LocalTime AFTERNOON_LAST_SLOT = LocalTime.of(16, 30);
+  public static final int MAX_CHECK_IN_LATE_MINUTES = 15;
   /** Every status except CANCELLED keeps the doctor's slot. */
   private static final List<AppointmentStatus> SLOT_HOLDING_STATUSES =
       List.of(AppointmentStatus.BOOKED, AppointmentStatus.CHECKED_IN, AppointmentStatus.COMPLETED);
@@ -126,6 +129,11 @@ public class AppointmentService {
     return appointments;
   }
 
+  private Appointment findAppointment(Long appointmentId) {
+    return appointmentRepository.findById(appointmentId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Appointment not found"));
+  }
+
   private boolean hasConflict(Long doctorId, LocalDate date, LocalTime startTime) {
     return !appointmentRepository
         .findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(doctorId, date, startTime, SLOT_HOLDING_STATUSES)
@@ -157,6 +165,26 @@ public class AppointmentService {
     appointment.setStartTime(startTime);
     appointment.setConsultationFee(doctor.getConsultationFee());
     appointment.setStatus(AppointmentStatus.BOOKED);
+    return appointmentRepository.save(appointment);
+  }
+
+  @Transactional
+  public Appointment checkIn(Long appointmentId, CheckInRequest request) {
+    Appointment appointment = findAppointment(appointmentId);
+    if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED appointments can be checked in");
+    }
+    if (!appointment.getAppointmentDate().equals(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Check-in is only allowed on the appointment date");
+    }
+    LocalTime arrivalTime = parseClockTime(request != null ? request.getArrivalTime() : null, "arrivalTime");
+    if (arrivalTime.isAfter(appointment.getStartTime().plusMinutes(MAX_CHECK_IN_LATE_MINUTES))) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          "Patient arrived more than 15 minutes late; check-in is rejected. Please guide the patient to reschedule if eligible.");
+    }
+    appointment.setArrivalTime(arrivalTime);
+    appointment.setStatus(AppointmentStatus.CHECKED_IN);
     return appointmentRepository.save(appointment);
   }
 }
