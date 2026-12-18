@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { createAppointment, fetchAppointments, fetchDoctors, fetchHealth } from "./api/appointmentsApi";
+import {
+  checkInAppointment,
+  createAppointment,
+  fetchAppointments,
+  fetchDoctors,
+  fetchHealth,
+} from "./api/appointmentsApi";
+import AppointmentFilters from "./components/AppointmentFilters";
+import AppointmentTable from "./components/AppointmentTable";
 
 const SLOT_TIMES = [
   "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
@@ -27,7 +35,8 @@ export default function App() {
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", patient: "" });
+  const [filters, setFilters] = useState({ status: "", specialty: "", patient: "" });
+  const [arrivalTimes, setArrivalTimes] = useState({});
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -63,6 +72,29 @@ export default function App() {
     const next = { ...filters, [field]: value };
     setFilters(next);
     refreshList(next);
+  }
+
+  function handleArrivalTimeChange(appointmentId, value) {
+    setArrivalTimes((prev) => ({ ...prev, [appointmentId]: value }));
+  }
+
+  async function handleCheckIn(appointmentId) {
+    const arrivalTime = (arrivalTimes[appointmentId] ?? "").trim();
+    try {
+      const data = await checkInAppointment(appointmentId, arrivalTime);
+      setBanner({
+        type: "ok",
+        text: `Đã check-in lịch #${data.appointment.id} lúc ${data.appointment.arrivalTime}`,
+      });
+      setArrivalTimes((prev) => {
+        const next = { ...prev };
+        delete next[appointmentId];
+        return next;
+      });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
   }
 
   return (
@@ -105,39 +137,19 @@ export default function App() {
       </div>
 
       <div className="card">
-        <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          <input
-            placeholder="Tìm tên bệnh nhân"
-            value={filters.patient}
-            onChange={(e) => changeFilter("patient", e.target.value)}
-          />
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th><th>Bác sĩ</th><th>Bệnh nhân</th><th>Ngày hẹn</th><th>Giờ</th><th>Phí khám</th><th>Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {appointments.map((appointment) => (
-              <tr key={appointment.id}>
-                <td>{appointment.id}</td>
-                <td>{appointment.doctor?.name}</td>
-                <td>{appointment.patientName}</td>
-                <td>{appointment.appointmentDate}</td>
-                <td>{appointment.startTime}</td>
-                <td>{money(appointment.consultationFee)}</td>
-                <td>{STATUS_LABELS[appointment.status] || appointment.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <AppointmentFilters
+          filters={filters}
+          statusLabels={STATUS_LABELS}
+          onChange={changeFilter}
+        />
+        <AppointmentTable
+          appointments={appointments}
+          statusLabels={STATUS_LABELS}
+          formatMoney={money}
+          arrivalTimes={arrivalTimes}
+          onArrivalTimeChange={handleArrivalTimeChange}
+          onCheckIn={handleCheckIn}
+        />
       </div>
     </div>
   );
