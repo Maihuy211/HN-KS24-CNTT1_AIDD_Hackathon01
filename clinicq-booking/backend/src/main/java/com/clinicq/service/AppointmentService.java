@@ -5,12 +5,14 @@ import com.clinicq.exception.ApiException;
 import com.clinicq.model.Appointment;
 import com.clinicq.model.AppointmentStatus;
 import com.clinicq.model.Doctor;
+import com.clinicq.model.Specialty;
 import com.clinicq.repository.AppointmentRepository;
 import com.clinicq.repository.DoctorRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -82,7 +84,8 @@ public class AppointmentService {
     return doctorRepository.findAllByOrderByIdAsc();
   }
 
-  public List<Appointment> listAppointments(String statusFilter, String patientFilter) {
+  public List<Appointment> listAppointments(
+      String statusFilter, String patientFilter, String specialtyFilter) {
     AppointmentStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -92,14 +95,32 @@ public class AppointmentService {
       }
     }
 
+    Specialty specialty = null;
+    if (specialtyFilter != null && !specialtyFilter.isEmpty()) {
+      try {
+        specialty = Specialty.valueOf(specialtyFilter);
+      } catch (IllegalArgumentException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid specialty filter");
+      }
+    }
+
+    String keyword = patientFilter == null ? "" : patientFilter.trim().toLowerCase(Locale.ROOT);
+
     List<Appointment> appointments = appointmentRepository.findAllByOrderByIdAsc();
     if (status != null) {
       final AppointmentStatus targetStatus = status;
       appointments = appointments.stream().filter(a -> a.getStatus() == targetStatus).toList();
     }
-    if (patientFilter != null && !patientFilter.isEmpty()) {
+    if (!keyword.isEmpty()) {
       appointments = appointments.stream()
-          .filter(a -> a.getPatientName().contains(patientFilter))
+          .filter(a -> a.getPatientName() != null
+              && a.getPatientName().toLowerCase(Locale.ROOT).contains(keyword))
+          .toList();
+    }
+    if (specialty != null) {
+      final Specialty targetSpecialty = specialty;
+      appointments = appointments.stream()
+          .filter(a -> a.getDoctor() != null && a.getDoctor().getSpecialty() == targetSpecialty)
           .toList();
     }
     return appointments;
