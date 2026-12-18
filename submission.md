@@ -3,7 +3,7 @@
 - **Mã đề:** 07
 - **Họ và tên:** Mai Văn Huy
 - **Lớp:** CNTT1
-- **Link repository GitHub:** https://github.com/Maihuy211/HN-KS24-CNTT1_AIDD_Hackathon01  https://github.com/Maihuy211/HN-KS24-CNTT1_AIDD_Hackathon01
+- **Link repository GitHub:** https://github.com/Maihuy211/HN-KS24-CNTT1_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** Java 17.0.12 (Gradle toolchain; PATH mặc định `java version "23.0.1"`), Node.js `v22.18.0` (`npm 10.9.3`)
 
@@ -28,40 +28,43 @@ Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch
 Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: tìm `nguyen`, tìm có dấu cách, chuyên khoa sai, check-in trễ đúng 15 phút, check-in khác ngày hẹn, giờ đến sai, lịch không tồn tại).
 
 ```shell
-# Tìm kiếm, lọc chuyên khoa & kiểm tra đặt lịch gốc
+# Truy vấn động từ API: TODAY = 2026-12-23, chọn bác sĩ & slot trống từ GET /api/doctors và GET /api/appointments
+# 1) Tìm kiếm & lọc chuyên khoa
 curl.exe -s "http://localhost:8080/api/appointments?patient=nguyen"
+curl.exe -s "http://localhost:8080/api/appointments?patient=NGUYEN"
 curl.exe -s "http://localhost:8080/api/appointments?patient=%20%20Nguyen%20%20"
 curl.exe -s "http://localhost:8080/api/appointments?patient=%20%20%20"
-curl.exe -s "http://localhost:8080/api/appointments?specialty=PEDIATRICS&status=BOOKED&patient=pham"
-curl.exe -s -w " [HTTP %{http_code}]\n" "http://localhost:8080/api/appointments?specialty=CARDIOLOGY"
+curl.exe -s "http://localhost:8080/api/appointments?specialty=PEDIATRICS&status=BOOKED"
+curl.exe -s "http://localhost:8080/api/appointments?specialty=CARDIOLOGY"
 
-# Check-in (trễ đúng 15 phút, khác ngày hẹn, sai trạng thái, giờ sai, không tồn tại) & đặt lịch gốc
-'{"arrivalTime":"09:15"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/2/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/5/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"08:30"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/3/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"8:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/20/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"08:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/999/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"doctorId":1,"patientName":"  Le Minh Anh  ","appointmentDate":"2026-12-29","startTime":"11:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments -H "Content-Type: application/json" --data-binary '@-'
-'{"doctorId":1,"patientName":"Duplicate Test","appointmentDate":"2026-12-29","startTime":"11:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments -H "Content-Type: application/json" --data-binary '@-'
+# 2) Đặt lịch mới trên slot trống ngày TODAY (doc 1, 2026-12-23 08:30 -> #25) + chặn trùng + check-in
+'{"doctorId":1,"patientName":"  Verify Patient A  ","appointmentDate":"2026-12-23","startTime":"08:30"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments -H "Content-Type: application/json" --data-binary '@-'
+'{"doctorId":1,"patientName":"Dup Patient","appointmentDate":"2026-12-23","startTime":"08:30"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments -H "Content-Type: application/json" --data-binary '@-'
+'{"arrivalTime":"8:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/check-in -H "Content-Type: application/json" --data-binary '@-'
+'{"arrivalTime":"08:45"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/check-in -H "Content-Type: application/json" --data-binary '@-'
+'{"doctorId":2,"patientName":"Verify Patient B0","appointmentDate":"2026-12-23","startTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments -H "Content-Type: application/json" --data-binary '@-'
+'{"arrivalTime":"07:55"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/26/check-in -H "Content-Type: application/json" --data-binary '@-'
+'{"arrivalTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/check-in -H "Content-Type: application/json" --data-binary '@-'   # #27 hẹn 2026-12-24
+'{"arrivalTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/999999/check-in -H "Content-Type: application/json" --data-binary '@-'
 ```
 
 ```text
-GET /api/appointments?patient=nguyen -> count=3 ids=[1,8,19]
-GET /api/appointments?patient=%20%20Nguyen%20%20 -> count=3 ids=[1,8,19]
-GET /api/appointments?patient=%20%20%20 -> count=22 ids=[1..22] (không lọc)
-GET /api/appointments?specialty=PEDIATRICS&status=BOOKED&patient=pham -> count=1 ids=[4]
-GET ?specialty=CARDIOLOGY -> {"error":"Invalid specialty filter"} [HTTP 400]
+GET ?patient=nguyen / ?patient=NGUYEN / ?patient=%20%20Nguyen%20%20 -> HTTP 200, count=3
+GET ?patient=%20%20%20 -> HTTP 200, count=24 (không lọc)
+GET ?specialty=PEDIATRICS&status=BOOKED -> HTTP 200, count=4
+GET ?specialty=CARDIOLOGY -> HTTP 400 {"error":"Invalid specialty filter"}
 
-POST /api/appointments/2/check-in (09:15) -> {"appointment":{"id":2,...,"startTime":"09:00","status":"CHECKED_IN","arrivalTime":"09:15",...}} [HTTP 200]
-POST /api/appointments/5/check-in -> {"error":"Check-in is only allowed on the appointment date"} [HTTP 409]
-POST /api/appointments/3/check-in -> {"error":"Only BOOKED appointments can be checked in"} [HTTP 409]
-POST /api/appointments/20/check-in (8:00) -> {"error":"arrivalTime must be a valid HH:mm time"} [HTTP 400]
-POST /api/appointments/999/check-in -> {"error":"Appointment not found"} [HTTP 404]
+POST /api/appointments (#25, doc 1, 2026-12-23 08:30, fee=150000) -> HTTP 201, name='Verify Patient A'
+POST /api/appointments (trùng slot) -> HTTP 409 {"error":"Doctor already has an appointment in this slot"}
 
-POST /api/appointments (BS 1, 2026-12-29 11:00) -> {"appointment":{"id":23,"patientName":"Le Minh Anh","consultationFee":150000,"status":"BOOKED",...}} [HTTP 201]
-POST /api/appointments (trùng slot) -> {"error":"Doctor already has an appointment in this slot"} [HTTP 409]
+Check-in #25 giờ sai ("8:00") -> HTTP 400 {"error":"arrivalTime must be a valid HH:mm time"}
+Check-in #25 trễ đúng 15 phút (08:45 vs 08:30) -> HTTP 200, status=CHECKED_IN, arrivalTime=08:45
+Check-in #26 đến sớm (07:55 vs 08:00) -> HTTP 200, status=CHECKED_IN, arrivalTime=07:55
+Check-in #27 khác ngày hẹn (2026-12-24 != 2026-12-23) -> HTTP 409 {"error":"Check-in is only allowed on the appointment date"}
+Check-in #25 sau khi đã CHECKED_IN / hoặc lịch COMPLETED (#1) / CANCELLED (#7) -> HTTP 409 {"error":"Only BOOKED appointments can be checked in"}
+Check-in #999999 -> HTTP 404 {"error":"Appointment not found"}
 
-Kiểm tra UI trên http://localhost:5173/: tìm "  nguyen  " hiện #1, #8, #19; "   " hiện đủ 23 dòng; lọc PEDIATRICS + BOOKED + "pham" hiện #4; check-in #20 lúc "16:10" hiện banner xanh "Đã check-in lịch #20 lúc 16:10" và đổi thành "Đã đến"; đặt lịch #24 ("UI Verify Patient", 2026-12-30 11:00) thành công và đặt trùng báo lỗi 409; 0 lỗi đỏ Console.
+Kiểm tra UI trên http://localhost:5173/: tìm "  nguyen  " hiện 3 dòng (#1, #8, #19); "   " hiện đủ 30 dòng; lọc PEDIATRICS + BOOKED + "pham" hiện 1 dòng (#4); đặt mới #31 ("UI Flow Checkin", Doc 4, 2026-12-23 08:00) thành công (HTTP 201), đặt trùng báo lỗi đỏ 409, check-in #31 lúc "08:10" hiện banner xanh "Đã check-in lịch #31 lúc 08:10" và đổi thành "Đã đến"; 0 lỗi đỏ Console.
 ```
 
 ---
@@ -71,42 +74,38 @@ Kiểm tra UI trên http://localhost:5173/: tìm "  nguyen  " hiện #1, #8, #19
 Ghi các ca: báo trước từ 3 ngày, báo trước 1–2 ngày (có làm tròn), đổi đúng ngày hẹn, trùng khung giờ bác sĩ, đổi vào khung giờ của lịch đã huỷ, đổi lần 3, ngày hoặc giờ mới sai, lịch đã qua, xem lịch sử.
 
 ```shell
-# Trùng khung giờ bác sĩ, báo trước 3 ngày, 2 ngày (làm tròn + trùng slot CANCELLED), 0 ngày, lần 2 & lần 3
-'{"newDate":"2026-12-28","newStartTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/5/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-30","newStartTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/5/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-27","newStartTime":"14:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/6/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-24","newStartTime":"10:30"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/12/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2027-01-03","newStartTime":"14:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/21/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2027-01-04","newStartTime":"14:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/21/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-29","newStartTime":"15:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/8/reschedule -H "Content-Type: application/json" --data-binary '@-'
-
-# Ngày/giờ mới sai, trùng lịch cũ, lịch đã qua, sai trạng thái, xem lịch sử
-'{"newDate":"2026-12-23","newStartTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/4/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2027-01-07","newStartTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/4/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-29","newStartTime":"12:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/4/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-28","newStartTime":"10:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/4/reschedule -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-29","newStartTime":"09:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/10/reschedule -H "Content-Type: application/json" --data-binary '@-'
-curl.exe -s -w " [HTTP %{http_code}]\n" http://localhost:8080/api/appointments/6/history
-curl.exe -s -w " [HTTP %{http_code}]\n" http://localhost:8080/api/appointments/4/history
+# Tạo các lịch trống qua API để kiểm thử không hardcode:
+# #27 (Doc 2, fee=185000, hẹn 2026-12-24 08:00 — báo trước 1 ngày)
+# #28 (Doc 3, fee=200000, hẹn 2026-12-23 08:00 — đổi đúng ngày hẹn 0 ngày)
+# #29 (Doc 3, fee=200000, hẹn 2026-12-26 08:00 — báo trước 3 ngày)
+'{"newDate":"2026-12-23","newStartTime":"10:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2027-01-07","newStartTime":"10:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-02-30","newStartTime":"10:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-27","newStartTime":"12:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-24","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-27","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-28","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-29","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/27/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-25","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/28/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-29","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/29/reschedule -H "Content-Type: application/json" --data-binary '@-'
+'{"newDate":"2026-12-29","newStartTime":"08:00"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/28/reschedule -H "Content-Type: application/json" --data-binary '@-'
+curl.exe -s -w "`n%{http_code}" http://localhost:8080/api/appointments/27/history
 ```
 
 ```text
-#5 -> slot #4 (2026-12-28 10:00, cùng BS 4) -> {"error":"Doctor already has an appointment in this slot"} [HTTP 409]
-#5 (2026-12-26 -> 2026-12-30 10:00, báo trước 3 ngày) -> fee=0, rescheduleCount=1, history=[{"id":2,"appointmentId":5,"oldDate":"2026-12-26","oldStartTime":"10:00","newDate":"2026-12-30","newStartTime":"10:00","fee":0,"rescheduledDate":"2026-12-23"}] [HTTP 200]
-#6 (2026-12-25 -> 2026-12-27 14:00, slot #7 CANCELLED, 250000*15%=37500->38000) -> fee=38000, rescheduleFee=38000, history=[{"id":3,"appointmentId":6,...,"fee":38000}] [HTTP 200]
-#12 (2026-12-23 -> 2026-12-24 10:30, 0 ngày, 150000*30%=45000) -> fee=45000, rescheduleCount=1, rescheduleFee=45000 [HTTP 200]
-#21 lần 2 (2026-12-30 -> 2027-01-03 14:00) -> fee=0, rescheduleCount=2, rescheduleFee=35000 [HTTP 200]
-#21 lần 3 & #8 lần 3 -> {"error":"Maximum reschedule limit (2) reached"} [HTTP 409]
+#27 ngày/giờ mới sai (2026-12-23, 2027-01-07, 2026-02-30, 12:00, trùng lịch cũ 2026-12-24 08:00) -> đều HTTP 400.
+#27 lần 1 (2026-12-24 -> 2026-12-27, 1 ngày: 185000*15%=27750->28000) -> HTTP 200, fee=28000, count=1, totalResFee=28000, histLen=1.
+#27 lần 2 (2026-12-27 -> 2026-12-28, >=3 ngày -> 0%) -> HTTP 200, fee=0, count=2, totalResFee=28000, histLen=2.
+#27 lần 3 -> HTTP 409 {"error":"Maximum reschedule limit (2) reached"}.
+#28 đổi đúng ngày hẹn (2026-12-23 -> 2026-12-25, 0 ngày: 200000*30%=60000) -> HTTP 200, fee=60000.
+#29 báo trước 3 ngày (2026-12-26 -> 2026-12-29 08:00) -> HTTP 200, fee=0.
+#28 trùng slot #29 (Doc 3, 2026-12-29 08:00) -> HTTP 409 {"error":"Doctor already has an appointment in this slot"}.
+Lịch đã qua (#10, 2026-12-20) -> HTTP 409 {"error":"Past appointments cannot be rescheduled"}; lịch không tồn tại (#999) -> HTTP 404.
+GET /api/appointments/27/history -> HTTP 200, count=2.
 
-#4 newDate=2026-12-23 / 2027-01-07 -> {"error":"newDate must be after today and within 14 days from today"} [HTTP 400]
-#4 newStartTime=12:00 -> {"error":"newStartTime must be a slot at :00 or :30, 08:00-11:30 or 13:30-16:30"} [HTTP 400]
-#4 trùng ngày giờ cũ (2026-12-28 10:00) -> {"error":"New date and time must be different from current appointment"} [HTTP 400]
-#10 (2026-12-20, lịch đã qua) -> {"error":"Past appointments cannot be rescheduled"} [HTTP 409]
+Kiểm tra UI + tải lại trang: đặt lịch #32 ("UI Flow Resched", Doc 5 250.000 VND, 2026-12-24 08:00), bấm "Đổi lịch" sang 2026-12-27 08:30 -> banner xanh "Đã đổi lịch #32 sang 2026-12-27 08:30 · Phí đổi: 38.000 VND" (250.000*15%=37.500->38.000) và mở bảng lịch sử; bấm F5 tải lại trang, bấm "Lịch sử" ở #32 vẫn thấy bản ghi (2026-12-24 08:00 -> 2026-12-27 08:30, 38.000 VND, 2026-12-23) từ MySQL.
 
-GET /api/appointments/6/history -> {"history":[{"id":3,"appointmentId":6,"oldDate":"2026-12-25","oldStartTime":"14:00","newDate":"2026-12-27","newStartTime":"14:00","fee":38000,"rescheduledDate":"2026-12-23"}],"appointmentId":6} [HTTP 200]
-GET /api/appointments/4/history -> {"history":[{"id":1,"appointmentId":4,"oldDate":"2026-12-24","oldStartTime":"09:00","newDate":"2026-12-28","newStartTime":"10:00","fee":35000,"rescheduledDate":"2026-12-23"}],"appointmentId":4} [HTTP 200]
-
-Kiểm tra UI + tải lại trang: đổi #11 (2026-12-29 08:00 -> 2026-12-30 09:30, phí 0 VND), bấm F5 tải lại trang, mở "Lịch sử" ở #11 vẫn hiển thị (2026-12-29 08:00 -> 2026-12-30 09:30, 0 VND, 2026-12-23) và ở #6 vẫn hiển thị (2026-12-25 14:00 -> 2026-12-27 14:00, 38.000 VND).
+Ghi chú phạm vi môi trường: Ca "đổi vào slot của lịch đã huỷ (CANCELLED)" không thể tạo lịch CANCELLED mới trong DB hiện tại do không có API huỷ lịch và không reset init.sql (trong DB hiện tại lịch #6 đã ở sẵn tại slot 2026-12-27 14:00 cùng lịch #7 CANCELLED, và logic loại trừ CANCELLED đã kiểm chứng qua AppointmentServiceTest.reschedule_ignoresCancelledAndSelfButBlocksHeldSlot).
 ```
 
 ---
@@ -116,45 +115,46 @@ Kiểm tra UI + tải lại trang: đổi #11 (2026-12-29 08:00 -> 2026-12-30 09
 Ghi các ca: hoàn tất không mã, mã giảm dưới trần, mã chạm trần, phí dịch vụ sai, mã sai, hoàn tất lịch chưa check-in, bệnh nhân đến trễ quá 15 phút (theo quyết định của bạn), báo cáo một khoảng ngày, báo cáo sai tham số.
 
 ```shell
-# Bệnh nhân đến trễ > 15 phút trên #12 (10:30, trước khi đổi lịch #12)
-'{"arrivalTime":"10:46"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/12/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"10:50"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/12/check-in -H "Content-Type: application/json" --data-binary '@-'
+# Đến trễ > 15 phút trên #25 (08:30 -> gửi 08:46) trước khi check-in hợp lệ
+'{"arrivalTime":"08:46"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/check-in -H "Content-Type: application/json" --data-binary '@-'
 
-# Lỗi phí dịch vụ, mã giảm giá, sai trạng thái, không tồn tại
-'{"serviceFee":-1,"discountCode":""}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"serviceFee":12.5,"discountCode":""}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"serviceFee":0,"discountCode":"health10"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"serviceFee":0,"discountCode":" HEALTH10"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"serviceFee":0}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/5/complete -H "Content-Type: application/json" --data-binary '@-'
+# Phí dịch vụ sai & mã giảm giá sai trên #25 (CHECKED_IN)
+'{"serviceFee":-1,"discountCode":""}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":12.5,"discountCode":""}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":"abc","discountCode":""}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":0,"discountCode":"health10"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":0,"discountCode":" HEALTH10"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":0,"discountCode":"VIP50"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
 
-# Hoàn tất không mã (#2), mã dưới trần (#1), chặn check-in/đổi lịch sau COMPLETED (#1) & báo cáo bác sĩ
-'{"serviceFee":50000,"discountCode":""}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/2/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"serviceFee":25000,"discountCode":"HEALTH10"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/complete -H "Content-Type: application/json" --data-binary '@-'
-'{"arrivalTime":"08:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/check-in -H "Content-Type: application/json" --data-binary '@-'
-'{"newDate":"2026-12-29","newStartTime":"08:00"}' | curl.exe -s -w " [HTTP %{http_code}]\n" -X POST http://localhost:8080/api/appointments/1/reschedule -H "Content-Type: application/json" --data-binary '@-'
-curl.exe -s -w " [HTTP %{http_code}]\n" "http://localhost:8080/api/reports/doctors?from=2026-12-01&to=2026-12-31"
-curl.exe -s -w " [HTTP %{http_code}]\n" "http://localhost:8080/api/reports/doctors?from=2026-12-25&to=2026-12-25"
-curl.exe -s -w " [HTTP %{http_code}]\n" "http://localhost:8080/api/reports/doctors?from=2026-12-31&to=2026-12-01"
-curl.exe -s -w " [HTTP %{http_code}]\n" "http://localhost:8080/api/reports/doctors?from=2026-12-01"
+# Hoàn tất dưới trần (#25), chạm trần (#26), không mã (#30), lịch chưa check-in (#29) & kiểm tra báo cáo
+'{"serviceFee":25000,"discountCode":"HEALTH10"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/25/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":400000,"discountCode":"HEALTH10"}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/26/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":50000,"discountCode":""}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/30/complete -H "Content-Type: application/json" --data-binary '@-'
+'{"serviceFee":0}' | curl.exe -s -w "`n%{http_code}" -X POST http://localhost:8080/api/appointments/29/complete -H "Content-Type: application/json" --data-binary '@-'
+curl.exe -s "http://localhost:8080/api/reports/doctors?from=2026-12-23&to=2026-12-23"
+curl.exe -s "http://localhost:8080/api/reports/doctors?from=2027-01-12&to=2027-01-12"
+curl.exe -s "http://localhost:8080/api/reports/doctors?from=2026-12-28&to=2026-12-24"
+curl.exe -s "http://localhost:8080/api/reports/doctors?from=2026-12-23"
 ```
 
 ```text
-#12 đến 10:46 & 10:50 -> {"error":"Patient arrived more than 15 minutes late; check-in is rejected. Please guide the patient to reschedule if eligible."} [HTTP 409]; truy vấn lại #12 vẫn status=BOOKED, arrivalTime=null, rescheduleFee=0.
+#25 đến 08:46 (trễ 16p) -> HTTP 409 {"error":"Patient arrived more than 15 minutes late; check-in is rejected. Please guide the patient to reschedule if eligible."}; kiểm tra DB vẫn status=BOOKED, arrivalTime=null.
 
-#1 serviceFee=-1 / 12.5 -> {"error":"serviceFee must be a non-negative integer"} [HTTP 400]
-#1 discountCode="health10" / " HEALTH10" -> {"error":"Invalid discountCode"} [HTTP 400]
-#5 (BOOKED) hoàn tất -> {"error":"Only CHECKED_IN appointments can be completed"} [HTTP 409]
+#25 serviceFee=-1 / 12.5 / "abc" -> HTTP 400 {"error":"serviceFee must be a non-negative integer"}
+#25 discountCode="health10" / " HEALTH10" / "VIP50" -> HTTP 400 {"error":"Invalid discountCode"}
+#25 hoàn tất dưới trần (150000+25000=175000 -> giảm 18000) -> HTTP 200, discount=18000, total=157000, completedDate=2026-12-23.
+Sau COMPLETED gọi check-in & reschedule trên #25 -> đều HTTP 409.
+#26 hoàn tất chạm trần (185000+400000=585000 -> 10%=58500 -> trần 50000) -> HTTP 200, discount=50000, total=535000.
+#30 hoàn tất không mã (200000+50000) -> HTTP 200, discount=0, total=250000.
+#29 (BOOKED) hoàn tất -> HTTP 409; #999999 hoàn tất -> HTTP 404.
 
-#2 không mã (185000 + 50000) -> status=COMPLETED, discountAmount=0, totalAmount=235000, completedDate="2026-12-23" [HTTP 200]
-#1 HEALTH10 dưới trần (150000 + 25000 = 175000 -> 10%=17500->18000) -> discountCode="HEALTH10", discountAmount=18000, totalAmount=157000, completedDate="2026-12-23" [HTTP 200]
-#1 sau COMPLETED gọi check-in -> {"error":"Only BOOKED appointments can be checked in"} [HTTP 409]; gọi reschedule -> {"error":"Only BOOKED appointments can be rescheduled"} [HTTP 409]
+Báo cáo 2026-12-23..2026-12-23 (6 bác sĩ theo ID 1..6, sau hoàn tất #25, #26, #30):
+  Doc 1: 1->2 completed, rev 157000->314000; Doc 2: 2->3 completed, rev 536000->1071000; Doc 3: 1->2 completed, rev 550000->800000; Doc 4: 0->0; Doc 5: 0->0; Doc 6: 1->1, rev 570000->570000.
+Báo cáo khoảng trống 2027-01-12..2027-01-12 -> HTTP 200, revs=[0,0,0,0,0,0].
+Báo cáo from > to -> HTTP 400 {"error":"from date must not be after to date"}; thiếu to -> HTTP 400 {"error":"to must be a valid YYYY-MM-DD date"}.
 
-UI #20 HEALTH10 chạm trần (320000 + 300000 = 620000 -> 62000 -> trần 50000): check-in #20 16:16 báo lỗi 409, check-in 16:10 thành công, hoàn tất #20 với serviceFee=300000 và discountCode=HEALTH10 hiện banner "Đã hoàn tất lịch #20 · Giảm giá: 50.000 VND · Tổng thu: 570.000 VND" (F5 tải lại trang vẫn giữ "Khám xong" và "570.000 VND").
-Ghi chú: ca kết hợp rescheduleFee > 0 với HEALTH10 (không giảm trên rescheduleFee) đã kiểm chứng qua unit test AppointmentServiceTest.complete_health10RoundsToThousandUnderCapAndExcludesRescheduleFee (35/35 pass), vì trên dữ liệu thực tế lúc TODAY=2026-12-23 mọi lịch đổi đều có appointmentDate > TODAY nên không thể check-in trực tiếp nếu chưa qua ngày mới.
-
-Báo cáo 2026-12-01..2026-12-31 (sau hoàn tất #1, #2 và trước hoàn tất #20): BS 1..6 theo thứ tự ID: (1,1,157000), (4,0,995000), (2,1,800000), (1,0,580000), (1,1,250000), (1,0,368000) [HTTP 200]. Sau hoàn tất #20 trên UI, BS 6 cập nhật thành (2,0,938.000 VND) hiển thị đúng trên UI (0 lỗi Console).
-Báo cáo 2026-12-25..2026-12-25 (chỉ có lịch BOOKED): đủ 6 bác sĩ với chỉ số (0, 0, 0) [HTTP 200].
-Báo cáo from > to -> {"error":"from date must not be after to date"} [HTTP 400]; thiếu to -> {"error":"to must be a valid YYYY-MM-DD date"} [HTTP 400].
+Kiểm tra UI: trên #31 check-in 08:16 lỗi 409 (giữ "Đã đặt"), check-in 08:10 thành công, hoàn tất với serviceFee=100000 & HEALTH10 -> banner xanh "Đã hoàn tất lịch #31 · Giảm giá: 33.000 VND · Tổng thu: 297.000 VND"; reload F5 #31 vẫn "Khám xong" 297.000 VND; xem báo cáo 2026-12-23..2026-12-23 thấy Doc 4 tăng lên 1 completed / 297.000 VND; gửi 2026-12-23..2026-12-20 hiện banner đỏ "from date must not be after to date"; 0 lỗi đỏ Console.
+Ghi chú phạm vi môi trường: ca hoàn tất có sẵn rescheduleFee > 0 kết hợp HEALTH10 (không giảm trên rescheduleFee) đã xác minh qua unit test AppointmentServiceTest.complete_health10RoundsToThousandUnderCapAndExcludesRescheduleFee (35/35 pass), vì khi TODAY=2026-12-23 mọi lịch đổi qua API đều có appointmentDate > TODAY nên không thể check-in trực tiếp nếu không nạp lại init.sql.
 ```
 
 ---
@@ -174,7 +174,10 @@ Báo cáo from > to -> {"error":"from date must not be after to date"} [HTTP 400
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
 ```text
-> git log --oneline (trước commit cập nhật link GitHub trong submission.md)
+# Lưu ý: các kết quả git log / git diff --stat / git status bên dưới được chụp ngay trước commit cập nhật bằng chứng này trong submission.md:
+
+> git log --oneline
+030338c docs: add GitHub repository link to submission.md
 5ab7133 docs: complete submission evidence and sample-agent.diff review
 2dc4dae fix(frontend): remove duplicate handler declarations in App.jsx
 a0b9ad1 feat: add completion discounts and doctor reports
@@ -211,15 +214,17 @@ f645987 fix(appointments): support case-insensitive trimmed patient search and s
  clinicq-booking/frontend/src/styles.css            |  29 +
  .../superpowers/plans/07-clinicq-implementation.md | 693 +++++++++++++++++++++
  docs/superpowers/specs/07-clinicq-design.md        | 268 ++++++++
- submission.md                                      | 186 +++++-
- 26 files changed, 3199 insertions(+), 61 deletions(-)
+ submission.md                                      | 187 +++++-
+ 26 files changed, 3199 insertions(+), 62 deletions(-)
 
-> git status (ở bước 5ab7133, trước commit cập nhật link GitHub)
+> git status (chụp trước commit tài liệu mới nhất)
 On branch main
+Your branch is up to date with 'origin/main'.
+
 nothing to commit, working tree clean
 
 > .\gradlew.bat test --rerun-tasks (trong clinicq-booking/backend/)
-BUILD SUCCESSFUL in 56s
+BUILD SUCCESSFUL in 22s
 ClinicQControllerTest: 10 tests, 0 failures, 0 errors, 0 skipped
 AppointmentServiceTest: 25 tests, 0 failures, 0 errors, 0 skipped
 
@@ -229,7 +234,7 @@ vite v5.4.21 building for production...
 dist/index.html                   0.42 kB │ gzip:  0.29 kB
 dist/assets/index-_xWe9Wj2.css    1.84 kB │ gzip:  0.75 kB
 dist/assets/index-BuLpFTvw.js   155.70 kB │ gzip: 49.53 kB
-✓ built in 1.40s
+✓ built in 1.55s
 
 Nhận xét phạm vi sửa: Mọi thay đổi đều nằm gọn trong tài liệu chuẩn bị (AGENTS.md, docs/superpowers/), mã nguồn Backend/Frontend mục 4.1–4.3, bài test tương ứng và submission.md; ngoài 1 dòng testRuntimeOnly 'org.junit.platform:junit-platform-launcher' trong build.gradle để chạy JUnit 5 trên Gradle 9.7.1, không sửa tệp ngoài phạm vi (sample-agent.diff và database/init.sql giữ nguyên 100%, không commit .env, build/, .gradle/, node_modules/ hay dist/).
 ```
