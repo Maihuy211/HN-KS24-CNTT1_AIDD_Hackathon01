@@ -3,7 +3,7 @@
 - **Mã đề:** 07
 - **Họ và tên:** Mai Văn Huy
 - **Lớp:** CNTT1
-- **Link repository GitHub:**
+- **Link repository GitHub:** https://github.com/Maihuy211/HN-KS24-CNTT1_AIDD_Hackathon01  https://github.com/Maihuy211/HN-KS24-CNTT1_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** Java 17.0.12 (Gradle toolchain; PATH mặc định `java version "23.0.1"`), Node.js `v22.18.0` (`npm 10.9.3`)
 
@@ -174,7 +174,8 @@ Báo cáo from > to -> {"error":"from date must not be after to date"} [HTTP 400
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
 ```text
-> git log --oneline
+> git log --oneline (trước commit cập nhật link GitHub trong submission.md)
+5ab7133 docs: complete submission evidence and sample-agent.diff review
 2dc4dae fix(frontend): remove duplicate handler declarations in App.jsx
 a0b9ad1 feat: add completion discounts and doctor reports
 4a3bcb1 feat: add rescheduling fees and persistent history
@@ -210,17 +211,15 @@ f645987 fix(appointments): support case-insensitive trimmed patient search and s
  clinicq-booking/frontend/src/styles.css            |  29 +
  .../superpowers/plans/07-clinicq-implementation.md | 693 +++++++++++++++++++++
  docs/superpowers/specs/07-clinicq-design.md        | 268 ++++++++
- 25 files changed, 3028 insertions(+), 46 deletions(-)
+ submission.md                                      | 186 +++++-
+ 26 files changed, 3199 insertions(+), 61 deletions(-)
 
-> git status (trước commit cuối cho submission.md)
+> git status (ở bước 5ab7133, trước commit cập nhật link GitHub)
 On branch main
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-	modified:   submission.md
+nothing to commit, working tree clean
 
 > .\gradlew.bat test --rerun-tasks (trong clinicq-booking/backend/)
-BUILD SUCCESSFUL in 44s
+BUILD SUCCESSFUL in 56s
 ClinicQControllerTest: 10 tests, 0 failures, 0 errors, 0 skipped
 AppointmentServiceTest: 25 tests, 0 failures, 0 errors, 0 skipped
 
@@ -230,7 +229,7 @@ vite v5.4.21 building for production...
 dist/index.html                   0.42 kB │ gzip:  0.29 kB
 dist/assets/index-_xWe9Wj2.css    1.84 kB │ gzip:  0.75 kB
 dist/assets/index-BuLpFTvw.js   155.70 kB │ gzip: 49.53 kB
-✓ built in 1.21s
+✓ built in 1.40s
 
-Nhận xét phạm vi sửa: Mọi thay đổi đều nằm gọn trong tài liệu chuẩn bị (AGENTS.md, docs/superpowers/), mã nguồn Backend/Frontend mục 4.1–4.3 và bài test tương ứng; ngoài 1 dòng testRuntimeOnly 'org.junit.platform:junit-platform-launcher' trong build.gradle để chạy JUnit 5 trên Gradle 9.7.1, không sửa tệp ngoài phạm vi (sample-agent.diff và database/init.sql giữ nguyên 100%, không commit .env, build/, .gradle/, node_modules/ hay dist/).
+Nhận xét phạm vi sửa: Mọi thay đổi đều nằm gọn trong tài liệu chuẩn bị (AGENTS.md, docs/superpowers/), mã nguồn Backend/Frontend mục 4.1–4.3, bài test tương ứng và submission.md; ngoài 1 dòng testRuntimeOnly 'org.junit.platform:junit-platform-launcher' trong build.gradle để chạy JUnit 5 trên Gradle 9.7.1, không sửa tệp ngoài phạm vi (sample-agent.diff và database/init.sql giữ nguyên 100%, không commit .env, build/, .gradle/, node_modules/ hay dist/).
 ```
