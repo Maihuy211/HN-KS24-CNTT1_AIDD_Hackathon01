@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import {
   checkInAppointment,
   createAppointment,
+  fetchAppointmentHistory,
   fetchAppointments,
   fetchDoctors,
   fetchHealth,
+  rescheduleAppointment,
 } from "./api/appointmentsApi";
 import AppointmentFilters from "./components/AppointmentFilters";
 import AppointmentTable from "./components/AppointmentTable";
+import HistoryPanel from "./components/HistoryPanel";
+import RescheduleModal from "./components/RescheduleModal";
 
 const SLOT_TIMES = [
   "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
@@ -37,6 +41,8 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", specialty: "", patient: "" });
   const [arrivalTimes, setArrivalTimes] = useState({});
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [historyView, setHistoryView] = useState(null);
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -68,6 +74,30 @@ export default function App() {
     }
   }
 
+  async function handleRescheduleSubmit(appointmentId, payload) {
+    try {
+      const data = await rescheduleAppointment(appointmentId, payload);
+      setBanner({
+        type: "ok",
+        text: `Đã đổi lịch #${data.appointment.id} sang ${data.appointment.appointmentDate} ${data.appointment.startTime} · Phí đổi: ${money(data.fee)}`,
+      });
+      setRescheduleTarget(null);
+      setHistoryView({ appointment: data.appointment, history: data.history });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleViewHistory(appointment) {
+    try {
+      const data = await fetchAppointmentHistory(appointment.id);
+      setHistoryView({ appointment, history: data.history });
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
   function changeFilter(field, value) {
     const next = { ...filters, [field]: value };
     setFilters(next);
@@ -92,6 +122,30 @@ export default function App() {
         return next;
       });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleRescheduleSubmit(appointmentId, payload) {
+    try {
+      const data = await rescheduleAppointment(appointmentId, payload);
+      setBanner({
+        type: "ok",
+        text: `Đã đổi lịch #${data.appointment.id} sang ${data.appointment.appointmentDate} ${data.appointment.startTime} · Phí đổi: ${money(data.fee)}`,
+      });
+      setRescheduleTarget(null);
+      setHistoryView({ appointment: data.appointment, history: data.history });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleViewHistory(appointment) {
+    try {
+      const data = await fetchAppointmentHistory(appointment.id);
+      setHistoryView({ appointment, history: data.history });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -149,8 +203,28 @@ export default function App() {
           arrivalTimes={arrivalTimes}
           onArrivalTimeChange={handleArrivalTimeChange}
           onCheckIn={handleCheckIn}
+          onOpenReschedule={setRescheduleTarget}
+          onViewHistory={handleViewHistory}
         />
       </div>
+
+      {historyView && (
+        <HistoryPanel
+          appointment={historyView.appointment}
+          history={historyView.history}
+          formatMoney={money}
+          onClose={() => setHistoryView(null)}
+        />
+      )}
+
+      {rescheduleTarget && (
+        <RescheduleModal
+          appointment={rescheduleTarget}
+          slotTimes={SLOT_TIMES}
+          onSubmit={handleRescheduleSubmit}
+          onClose={() => setRescheduleTarget(null)}
+        />
+      )}
     </div>
   );
 }

@@ -8,16 +8,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.clinicq.dto.CheckInRequest;
+import com.clinicq.dto.RescheduleRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.exception.GlobalExceptionHandler;
 import com.clinicq.model.Appointment;
 import com.clinicq.model.AppointmentStatus;
 import com.clinicq.model.Doctor;
+import com.clinicq.model.RescheduleHistory;
 import com.clinicq.model.Specialty;
 import com.clinicq.service.AppointmentService;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -133,6 +136,64 @@ class ClinicQControllerTest {
     mockMvc.perform(post("/api/appointments/999/check-in")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"arrivalTime\":\"08:00\"}"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").value("Appointment not found"));
+  }
+
+  @Test
+  void postReschedule_returns200WithAppointmentFeeAndHistory() throws Exception {
+    Doctor doc = new Doctor();
+    doc.setId(4L);
+    doc.setName("Pham Thu Trang");
+    doc.setSpecialty(Specialty.PEDIATRICS);
+    doc.setConsultationFee(230000);
+
+    Appointment appt = new Appointment();
+    appt.setId(4L);
+    appt.setDoctor(doc);
+    appt.setPatientName("Pham Minh Chau");
+    appt.setAppointmentDate(LocalDate.of(2026, 12, 28));
+    appt.setStartTime(LocalTime.of(10, 0));
+    appt.setConsultationFee(230000);
+    appt.setStatus(AppointmentStatus.BOOKED);
+    appt.setRescheduleCount(1);
+    appt.setRescheduleFee(35000);
+
+    RescheduleHistory hist = new RescheduleHistory();
+    hist.setId(1L);
+    hist.setAppointment(appt);
+    hist.setOldDate(LocalDate.of(2026, 12, 24));
+    hist.setOldStartTime(LocalTime.of(9, 0));
+    hist.setNewDate(LocalDate.of(2026, 12, 28));
+    hist.setNewStartTime(LocalTime.of(10, 0));
+    hist.setFee(35000);
+    hist.setRescheduledDate(LocalDate.of(2026, 12, 23));
+
+    when(appointmentService.rescheduleAppointment(eq(4L), any(RescheduleRequest.class)))
+        .thenReturn(Map.of("appointment", appt, "fee", 35000, "history", List.of(hist)));
+
+    mockMvc.perform(post("/api/appointments/4/reschedule")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"newDate\":\"2026-12-28\",\"newStartTime\":\"10:00\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.fee").value(35000))
+        .andExpect(jsonPath("$.appointment.rescheduleCount").value(1))
+        .andExpect(jsonPath("$.history[0].appointmentId").value(4))
+        .andExpect(jsonPath("$.history[0].oldStartTime").value("09:00"))
+        .andExpect(jsonPath("$.history[0].newStartTime").value("10:00"));
+  }
+
+  @Test
+  void getHistory_returns200And404JsonError() throws Exception {
+    when(appointmentService.getRescheduleHistory(8L)).thenReturn(List.of());
+    mockMvc.perform(get("/api/appointments/8/history"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.appointmentId").value(8))
+        .andExpect(jsonPath("$.history").isArray());
+
+    when(appointmentService.getRescheduleHistory(999L))
+        .thenThrow(new ApiException(HttpStatus.NOT_FOUND, "Appointment not found"));
+    mockMvc.perform(get("/api/appointments/999/history"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.error").value("Appointment not found"));
   }

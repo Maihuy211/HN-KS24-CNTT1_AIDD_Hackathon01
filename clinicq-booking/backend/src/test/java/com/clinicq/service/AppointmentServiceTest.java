@@ -5,16 +5,20 @@ import static org.mockito.Mockito.*;
 
 import com.clinicq.dto.CheckInRequest;
 import com.clinicq.dto.CreateAppointmentRequest;
+import com.clinicq.dto.RescheduleRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.model.Appointment;
 import com.clinicq.model.AppointmentStatus;
 import com.clinicq.model.Doctor;
+import com.clinicq.model.RescheduleHistory;
 import com.clinicq.model.Specialty;
 import com.clinicq.repository.AppointmentRepository;
 import com.clinicq.repository.DoctorRepository;
+import com.clinicq.repository.RescheduleHistoryRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,11 +35,15 @@ class AppointmentServiceTest {
   @Mock
   private DoctorRepository doctorRepository;
 
+  @Mock
+  private RescheduleHistoryRepository rescheduleHistoryRepository;
+
   private AppointmentService appointmentService;
 
   @BeforeEach
   void setUp() {
-    appointmentService = new AppointmentService(appointmentRepository, doctorRepository, "2026-12-23");
+    appointmentService = new AppointmentService(
+        appointmentRepository, doctorRepository, rescheduleHistoryRepository, "2026-12-23");
   }
 
   private Doctor makeDoctor(Long id, String name, Specialty specialty, int fee) {
@@ -257,5 +265,216 @@ class AppointmentServiceTest {
       assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
     verify(appointmentRepository, never()).save(any());
+  }
+
+  private RescheduleRequest makeRescheduleRequest(String newDate, String newStartTime) {
+    RescheduleRequest req = new RescheduleRequest();
+    req.setNewDate(newDate);
+    req.setNewStartTime(newStartTime);
+    return req;
+  }
+
+  @Test
+  void reschedule_notice3DaysOrMoreIsFreeAndSavesHistory() {
+    Doctor doc = makeDoctor(5L, "Hoang Duc Minh", Specialty.DERMATOLOGY, 250000);
+    Appointment appt = makeAppointment(
+        21L, doc, "Patient", LocalDate.of(2026, 12, 26), LocalTime.of(9, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(21L)).thenReturn(Optional.of(appt));
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        eq(5L), eq(LocalDate.of(2026, 12, 29)), eq(LocalTime.of(14, 0)), any()))
+        .thenReturn(List.of());
+    when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    RescheduleHistory savedHist = new RescheduleHistory();
+    savedHist.setId(1L);
+    savedHist.setAppointment(appt);
+    savedHist.setOldDate(LocalDate.of(2026, 12, 26));
+    savedHist.setOldStartTime(LocalTime.of(9, 0));
+    savedHist.setNewDate(LocalDate.of(2026, 12, 29));
+    savedHist.setNewStartTime(LocalTime.of(14, 0));
+    savedHist.setFee(0);
+    savedHist.setRescheduledDate(LocalDate.of(2026, 12, 23));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(21L)).thenReturn(List.of(savedHist));
+
+    Map<String, Object> result = appointmentService.rescheduleAppointment(
+        21L, makeRescheduleRequest("2026-12-29", "14:00"));
+
+    assertEquals(0, result.get("fee"));
+    assertEquals(1, appt.getRescheduleCount());
+    assertEquals(0, appt.getRescheduleFee());
+    assertEquals(LocalDate.of(2026, 12, 29), appt.getAppointmentDate());
+    assertEquals(LocalTime.of(14, 0), appt.getStartTime());
+    assertSame(doc, appt.getDoctor());
+    assertEquals(250000, appt.getConsultationFee());
+    assertEquals(List.of(savedHist), result.get("history"));
+    verify(rescheduleHistoryRepository).save(any(RescheduleHistory.class));
+  }
+
+  @Test
+  void reschedule_notice1Or2DaysCharges15PercentRoundedToThousand() {
+    Doctor doc1 = makeDoctor(4L, "Pham Thu Trang", Specialty.PEDIATRICS, 230000);
+    Appointment appt1 = makeAppointment(
+        4L, doc1, "Pham Minh Chau", LocalDate.of(2026, 12, 24), LocalTime.of(9, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(4L)).thenReturn(Optional.of(appt1));
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        any(), any(), any(), any())).thenReturn(List.of());
+    when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(4L)).thenReturn(List.of());
+
+    Map<String, Object> res1 = appointmentService.rescheduleAppointment(
+        4L, makeRescheduleRequest("2026-12-28", "10:00"));
+    assertEquals(35000, res1.get("fee")); // 230000 * 15% = 34500 -> 35000
+
+    Doctor doc2 = makeDoctor(9L, "Test Doc", Specialty.GENERAL, 215000);
+    Appointment appt2 = makeAppointment(
+        99L, doc2, "Patient B", LocalDate.of(2026, 12, 25), LocalTime.of(8, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(99L)).thenReturn(Optional.of(appt2));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(99L)).thenReturn(List.of());
+
+    Map<String, Object> res2 = appointmentService.rescheduleAppointment(
+        99L, makeRescheduleRequest("2026-12-29", "08:30"));
+    assertEquals(32000, res2.get("fee")); // 215000 * 15% = 32250 -> 32000
+  }
+
+  @Test
+  void reschedule_sameDayCharges30PercentRoundedToThousand() {
+    Doctor doc = makeDoctor(2L, "Tran Van Hung", Specialty.GENERAL, 185000);
+    Appointment appt = makeAppointment(
+        2L, doc, "Tran Thi Bich", LocalDate.of(2026, 12, 23), LocalTime.of(9, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(2L)).thenReturn(Optional.of(appt));
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        any(), any(), any(), any())).thenReturn(List.of());
+    when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(2L)).thenReturn(List.of());
+
+    Map<String, Object> res = appointmentService.rescheduleAppointment(
+        2L, makeRescheduleRequest("2026-12-24", "09:00"));
+    assertEquals(56000, res.get("fee")); // 185000 * 30% = 55500 -> 56000
+  }
+
+  @Test
+  void reschedule_secondAttemptSucceedsAndAccumulatesFeeThirdThrows409() {
+    Doctor doc = makeDoctor(3L, "Le Minh Tuan", Specialty.PEDIATRICS, 200000);
+    Appointment appt = makeAppointment(
+        21L, doc, "Patient", LocalDate.of(2026, 12, 25), LocalTime.of(10, 0), AppointmentStatus.BOOKED);
+    appt.setRescheduleCount(1);
+    appt.setRescheduleFee(30000);
+
+    when(appointmentRepository.findById(21L)).thenReturn(Optional.of(appt));
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        any(), any(), any(), any())).thenReturn(List.of());
+    when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(21L)).thenReturn(List.of());
+
+    Map<String, Object> res = appointmentService.rescheduleAppointment(
+        21L, makeRescheduleRequest("2026-12-31", "14:00"));
+    assertEquals(30000, res.get("fee")); // 200000 * 15% = 30000
+    assertEquals(2, appt.getRescheduleCount());
+    assertEquals(60000, appt.getRescheduleFee());
+
+    ApiException thirdEx = assertThrows(
+        ApiException.class,
+        () -> appointmentService.rescheduleAppointment(21L, makeRescheduleRequest("2027-01-02", "10:00")));
+    assertEquals(HttpStatus.CONFLICT, thirdEx.getStatus());
+  }
+
+  @Test
+  void reschedule_ignoresCancelledAndSelfButBlocksHeldSlot() {
+    Doctor doc = makeDoctor(5L, "Hoang Duc Minh", Specialty.DERMATOLOGY, 250000);
+    Appointment appt = makeAppointment(
+        6L, doc, "Vu Ngoc Mai", LocalDate.of(2026, 12, 25), LocalTime.of(14, 0), AppointmentStatus.BOOKED);
+    Appointment otherBooked = makeAppointment(
+        9L, doc, "Other", LocalDate.of(2026, 12, 27), LocalTime.of(14, 0), AppointmentStatus.BOOKED);
+
+    when(appointmentRepository.findById(6L)).thenReturn(Optional.of(appt));
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        eq(5L), eq(LocalDate.of(2026, 12, 27)), eq(LocalTime.of(14, 0)), any()))
+        .thenReturn(List.of(otherBooked));
+
+    ApiException conflictEx = assertThrows(
+        ApiException.class,
+        () -> appointmentService.rescheduleAppointment(6L, makeRescheduleRequest("2026-12-27", "14:00")));
+    assertEquals(HttpStatus.CONFLICT, conflictEx.getStatus());
+    verify(appointmentRepository, never()).save(any());
+
+    // When only self or empty (CANCELLED is excluded by query status list), succeeds
+    when(appointmentRepository.findByDoctorIdAndAppointmentDateAndStartTimeAndStatusIn(
+        eq(5L), eq(LocalDate.of(2026, 12, 27)), eq(LocalTime.of(14, 0)), any()))
+        .thenReturn(List.of(appt));
+    when(appointmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(6L)).thenReturn(List.of());
+
+    Map<String, Object> okRes = appointmentService.rescheduleAppointment(
+        6L, makeRescheduleRequest("2026-12-27", "14:00"));
+    assertEquals(38000, okRes.get("fee")); // 250000 * 15% = 37500 -> 38000
+  }
+
+  @Test
+  void reschedule_rejectsMissingInvalidStatePastDateAndBadNewDateTime() {
+    when(appointmentRepository.findById(999L)).thenReturn(Optional.empty());
+    ApiException notFoundEx = assertThrows(
+        ApiException.class,
+        () -> appointmentService.rescheduleAppointment(999L, makeRescheduleRequest("2026-12-28", "10:00")));
+    assertEquals(HttpStatus.NOT_FOUND, notFoundEx.getStatus());
+
+    Doctor doc = makeDoctor(1L, "Nguyen Thi Lan", Specialty.GENERAL, 150000);
+    for (AppointmentStatus badStatus : List.of(
+        AppointmentStatus.CHECKED_IN, AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED)) {
+      Appointment appt = makeAppointment(
+          10L, doc, "P", LocalDate.of(2026, 12, 25), LocalTime.of(8, 0), badStatus);
+      when(appointmentRepository.findById(10L)).thenReturn(Optional.of(appt));
+      ApiException ex = assertThrows(
+          ApiException.class,
+          () -> appointmentService.rescheduleAppointment(10L, makeRescheduleRequest("2026-12-28", "10:00")));
+      assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+    }
+
+    Appointment pastAppt = makeAppointment(
+        11L, doc, "P", LocalDate.of(2026, 12, 20), LocalTime.of(8, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(11L)).thenReturn(Optional.of(pastAppt));
+    ApiException pastEx = assertThrows(
+        ApiException.class,
+        () -> appointmentService.rescheduleAppointment(11L, makeRescheduleRequest("2026-12-28", "10:00")));
+    assertEquals(HttpStatus.CONFLICT, pastEx.getStatus());
+
+    Appointment validAppt = makeAppointment(
+        12L, doc, "P", LocalDate.of(2026, 12, 24), LocalTime.of(9, 0), AppointmentStatus.BOOKED);
+    when(appointmentRepository.findById(12L)).thenReturn(Optional.of(validAppt));
+
+    for (RescheduleRequest badReq : List.of(
+        makeRescheduleRequest("2026-12-23", "10:00"), // must be after TODAY
+        makeRescheduleRequest("2027-01-07", "10:00"), // > 14 days
+        makeRescheduleRequest("2026-02-30", "10:00"), // invalid calendar date
+        makeRescheduleRequest("2026-12-28", "12:00"), // outside clinic slot
+        makeRescheduleRequest("2026-12-24", "09:00")  // identical to current
+    )) {
+      ApiException ex = assertThrows(
+          ApiException.class,
+          () -> appointmentService.rescheduleAppointment(12L, badReq));
+      assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+    verify(appointmentRepository, never()).save(any());
+  }
+
+  @Test
+  void getRescheduleHistory_returnsSortedHistoryAnd404ForMissing() {
+    Doctor doc = makeDoctor(1L, "Nguyen Thi Lan", Specialty.GENERAL, 150000);
+    Appointment appt = makeAppointment(
+        4L, doc, "Pham Minh Chau", LocalDate.of(2026, 12, 28), LocalTime.of(10, 0), AppointmentStatus.BOOKED);
+    RescheduleHistory h1 = new RescheduleHistory();
+    h1.setId(1L);
+    h1.setAppointment(appt);
+    when(appointmentRepository.findById(4L)).thenReturn(Optional.of(appt));
+    when(rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(4L)).thenReturn(List.of(h1));
+
+    assertEquals(List.of(h1), appointmentService.getRescheduleHistory(4L));
+
+    when(appointmentRepository.findById(999L)).thenReturn(Optional.empty());
+    ApiException ex = assertThrows(ApiException.class, () -> appointmentService.getRescheduleHistory(999L));
+    assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
   }
 }
