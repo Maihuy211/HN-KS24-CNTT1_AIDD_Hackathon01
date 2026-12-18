@@ -157,54 +157,6 @@ export default function App() {
     }
   }
 
-  async function handleRescheduleSubmit(appointmentId, payload) {
-    try {
-      const data = await rescheduleAppointment(appointmentId, payload);
-      setBanner({
-        type: "ok",
-        text: `Đã đổi lịch #${data.appointment.id} sang ${data.appointment.appointmentDate} ${data.appointment.startTime} · Phí đổi: ${money(data.fee)}`,
-      });
-      setRescheduleTarget(null);
-      setHistoryView({ appointment: data.appointment, history: data.history });
-      await refreshList();
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
-
-  async function handleViewHistory(appointment) {
-    try {
-      const data = await fetchAppointmentHistory(appointment.id);
-      setHistoryView({ appointment, history: data.history });
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
-
-  async function handleCompleteSubmit(appointmentId, payload) {
-    try {
-      const data = await completeAppointment(appointmentId, payload);
-      const appt = data.appointment;
-      setBanner({
-        type: "ok",
-        text: `Đã hoàn tất lịch #${appt.id} · Giảm giá: ${money(appt.discountAmount)} · Tổng thu: ${money(appt.totalAmount)}`,
-      });
-      setCompleteTarget(null);
-      await refreshList();
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
-
-  async function handleLoadReport(range) {
-    try {
-      const data = await fetchDoctorReport(range);
-      setReport(data);
-    } catch (err) {
-      setBanner({ type: "err", text: err.message });
-    }
-  }
-
   return (
     <div>
       <h1>ClinicQ</h1>
