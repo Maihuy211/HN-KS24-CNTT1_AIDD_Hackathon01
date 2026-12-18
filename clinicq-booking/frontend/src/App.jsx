@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import {
   checkInAppointment,
+  completeAppointment,
   createAppointment,
   fetchAppointmentHistory,
   fetchAppointments,
+  fetchDoctorReport,
   fetchDoctors,
   fetchHealth,
   rescheduleAppointment,
 } from "./api/appointmentsApi";
 import AppointmentFilters from "./components/AppointmentFilters";
 import AppointmentTable from "./components/AppointmentTable";
+import CompleteModal from "./components/CompleteModal";
+import DoctorReportCard from "./components/DoctorReportCard";
 import HistoryPanel from "./components/HistoryPanel";
 import RescheduleModal from "./components/RescheduleModal";
 
@@ -42,7 +46,9 @@ export default function App() {
   const [filters, setFilters] = useState({ status: "", specialty: "", patient: "" });
   const [arrivalTimes, setArrivalTimes] = useState({});
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [completeTarget, setCompleteTarget] = useState(null);
   const [historyView, setHistoryView] = useState(null);
+  const [report, setReport] = useState(null);
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -98,6 +104,30 @@ export default function App() {
     }
   }
 
+  async function handleCompleteSubmit(appointmentId, payload) {
+    try {
+      const data = await completeAppointment(appointmentId, payload);
+      const appt = data.appointment;
+      setBanner({
+        type: "ok",
+        text: `Đã hoàn tất lịch #${appt.id} · Giảm giá: ${money(appt.discountAmount)} · Tổng thu: ${money(appt.totalAmount)}`,
+      });
+      setCompleteTarget(null);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleLoadReport(range) {
+    try {
+      const data = await fetchDoctorReport(range);
+      setReport(data);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
   function changeFilter(field, value) {
     const next = { ...filters, [field]: value };
     setFilters(next);
@@ -146,6 +176,30 @@ export default function App() {
     try {
       const data = await fetchAppointmentHistory(appointment.id);
       setHistoryView({ appointment, history: data.history });
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleCompleteSubmit(appointmentId, payload) {
+    try {
+      const data = await completeAppointment(appointmentId, payload);
+      const appt = data.appointment;
+      setBanner({
+        type: "ok",
+        text: `Đã hoàn tất lịch #${appt.id} · Giảm giá: ${money(appt.discountAmount)} · Tổng thu: ${money(appt.totalAmount)}`,
+      });
+      setCompleteTarget(null);
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleLoadReport(range) {
+    try {
+      const data = await fetchDoctorReport(range);
+      setReport(data);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -205,6 +259,7 @@ export default function App() {
           onCheckIn={handleCheckIn}
           onOpenReschedule={setRescheduleTarget}
           onViewHistory={handleViewHistory}
+          onOpenComplete={setCompleteTarget}
         />
       </div>
 
@@ -217,12 +272,27 @@ export default function App() {
         />
       )}
 
+      <DoctorReportCard
+        report={report}
+        formatMoney={money}
+        onLoadReport={handleLoadReport}
+      />
+
       {rescheduleTarget && (
         <RescheduleModal
           appointment={rescheduleTarget}
           slotTimes={SLOT_TIMES}
           onSubmit={handleRescheduleSubmit}
           onClose={() => setRescheduleTarget(null)}
+        />
+      )}
+
+      {completeTarget && (
+        <CompleteModal
+          appointment={completeTarget}
+          formatMoney={money}
+          onSubmit={handleCompleteSubmit}
+          onClose={() => setCompleteTarget(null)}
         />
       )}
     </div>

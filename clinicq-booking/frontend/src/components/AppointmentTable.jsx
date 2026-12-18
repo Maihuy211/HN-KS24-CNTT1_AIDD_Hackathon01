@@ -7,6 +7,7 @@ export default function AppointmentTable({
   onCheckIn,
   onOpenReschedule,
   onViewHistory,
+  onOpenComplete,
 }) {
   return (
     <div className="table-wrap">
@@ -22,6 +23,7 @@ export default function AppointmentTable({
             <th>Phí khám</th>
             <th>Đổi lịch / Phí</th>
             <th>Giờ đến</th>
+            <th>Tổng thu</th>
             <th>Trạng thái</th>
             <th>Thao tác</th>
           </tr>
@@ -29,7 +31,7 @@ export default function AppointmentTable({
         <tbody>
           {appointments.length === 0 ? (
             <tr>
-              <td colSpan="11" className="empty-cell">Không có lịch khám phù hợp</td>
+              <td colSpan="12" className="empty-cell">Không có lịch khám phù hợp</td>
             </tr>
           ) : (
             appointments.map((appointment) => (
@@ -47,6 +49,11 @@ export default function AppointmentTable({
                     : "0"}
                 </td>
                 <td>{appointment.arrivalTime || "—"}</td>
+                <td>
+                  {appointment.status === "COMPLETED"
+                    ? formatMoney(appointment.totalAmount)
+                    : "—"}
+                </td>
                 <td>{statusLabels[appointment.status] || appointment.status}</td>
                 <td>
                   <div className="actions-cell">
@@ -75,6 +82,14 @@ export default function AppointmentTable({
                           Đổi lịch
                         </button>
                       </div>
+                    )}
+                    {appointment.status === "CHECKED_IN" && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenComplete(appointment)}
+                      >
+                        Hoàn tất
+                      </button>
                     )}
                     <button
                       type="button"

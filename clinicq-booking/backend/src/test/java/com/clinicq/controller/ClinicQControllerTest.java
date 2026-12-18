@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.clinicq.dto.CheckInRequest;
+import com.clinicq.dto.CompleteAppointmentRequest;
+import com.clinicq.dto.DoctorReportRow;
 import com.clinicq.dto.RescheduleRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.exception.GlobalExceptionHandler;
@@ -30,7 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(AppointmentController.class)
+@WebMvcTest({AppointmentController.class, ReportController.class})
 @Import(GlobalExceptionHandler.class)
 class ClinicQControllerTest {
   @Autowired
@@ -196,5 +198,71 @@ class ClinicQControllerTest {
     mockMvc.perform(get("/api/appointments/999/history"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.error").value("Appointment not found"));
+  }
+
+  @Test
+  void postComplete_returns200And400JsonError() throws Exception {
+    Doctor doc = new Doctor();
+    doc.setId(2L);
+    doc.setName("Tran Van Hung");
+    doc.setSpecialty(Specialty.GENERAL);
+    doc.setConsultationFee(185000);
+
+    Appointment appt = new Appointment();
+    appt.setId(9L);
+    appt.setDoctor(doc);
+    appt.setPatientName("Patient");
+    appt.setAppointmentDate(LocalDate.of(2026, 12, 23));
+    appt.setStartTime(LocalTime.of(10, 0));
+    appt.setConsultationFee(185000);
+    appt.setServiceFee(150000);
+    appt.setDiscountCode("HEALTH10");
+    appt.setDiscountAmount(34000);
+    appt.setTotalAmount(301000);
+    appt.setStatus(AppointmentStatus.COMPLETED);
+    appt.setCompletedDate(LocalDate.of(2026, 12, 23));
+
+    when(appointmentService.completeAppointment(eq(9L), any(CompleteAppointmentRequest.class)))
+        .thenReturn(appt);
+
+    mockMvc.perform(post("/api/appointments/9/complete")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"serviceFee\":150000,\"discountCode\":\"HEALTH10\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.appointment.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.appointment.totalAmount").value(301000));
+
+    when(appointmentService.completeAppointment(eq(9L), any(CompleteAppointmentRequest.class)))
+        .thenThrow(new ApiException(HttpStatus.BAD_REQUEST, "Invalid discountCode"));
+
+    mockMvc.perform(post("/api/appointments/9/complete")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"serviceFee\":0,\"discountCode\":\"health10\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Invalid discountCode"));
+  }
+
+  @Test
+  void getDoctorReport_returns200And400JsonError() throws Exception {
+    DoctorReportRow row = new DoctorReportRow(1L, "Nguyen Thi Lan", Specialty.GENERAL, 2, 1, 300000L);
+    when(appointmentService.getDoctorReport("2026-12-01", "2026-12-31"))
+        .thenReturn(Map.of("from", "2026-12-01", "to", "2026-12-31", "doctors", List.of(row)));
+
+    mockMvc.perform(get("/api/reports/doctors")
+            .param("from", "2026-12-01")
+            .param("to", "2026-12-31"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.from").value("2026-12-01"))
+        .andExpect(jsonPath("$.doctors[0].doctorId").value(1))
+        .andExpect(jsonPath("$.doctors[0].revenue").value(300000));
+
+    when(appointmentService.getDoctorReport("2026-12-31", "2026-12-01"))
+        .thenThrow(new ApiException(HttpStatus.BAD_REQUEST, "from date must not be after to date"));
+
+    mockMvc.perform(get("/api/reports/doctors")
+            .param("from", "2026-12-31")
+            .param("to", "2026-12-01"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("from date must not be after to date"));
   }
 }

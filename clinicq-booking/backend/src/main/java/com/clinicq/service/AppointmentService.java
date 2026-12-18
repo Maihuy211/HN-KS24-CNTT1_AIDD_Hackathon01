@@ -1,7 +1,9 @@
 package com.clinicq.service;
 
 import com.clinicq.dto.CheckInRequest;
+import com.clinicq.dto.CompleteAppointmentRequest;
 import com.clinicq.dto.CreateAppointmentRequest;
+import com.clinicq.dto.DoctorReportRow;
 import com.clinicq.dto.RescheduleRequest;
 import com.clinicq.exception.ApiException;
 import com.clinicq.model.Appointment;
@@ -12,10 +14,12 @@ import com.clinicq.model.Specialty;
 import com.clinicq.repository.AppointmentRepository;
 import com.clinicq.repository.DoctorRepository;
 import com.clinicq.repository.RescheduleHistoryRepository;
+import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +41,9 @@ public class AppointmentService {
   public static final int FREE_RESCHEDULE_NOTICE_DAYS = 3;
   public static final int SHORT_NOTICE_FEE_PERCENT = 15;
   public static final int SAME_DAY_FEE_PERCENT = 30;
+  public static final String DISCOUNT_CODE = "HEALTH10";
+  public static final int DISCOUNT_PERCENT = 10;
+  public static final int MAX_DISCOUNT_AMOUNT = 50_000;
   /** Every status except CANCELLED keeps the doctor's slot. */
   private static final List<AppointmentStatus> SLOT_HOLDING_STATUSES =
       List.of(AppointmentStatus.BOOKED, AppointmentStatus.CHECKED_IN, AppointmentStatus.COMPLETED);
@@ -271,5 +278,93 @@ public class AppointmentService {
   public List<RescheduleHistory> getRescheduleHistory(Long appointmentId) {
     findAppointment(appointmentId);
     return rescheduleHistoryRepository.findByAppointmentIdOrderByIdAsc(appointmentId);
+  }
+
+  private int parseNonNegativeInt(Object raw, String fieldName) {
+    if (raw == null) {
+      return 0;
+    }
+    long value;
+    if (raw instanceof Integer i) {
+      value = i;
+    } else if (raw instanceof Long l) {
+      value = l;
+    } else if (raw instanceof BigInteger bi) {
+      try {
+        value = bi.longValueExact();
+      } catch (ArithmeticException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a non-negative integer");
+      }
+    } else {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a non-negative integer");
+    }
+    if (value < 0 || value > Integer.MAX_VALUE) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " must be a non-negative integer");
+    }
+    return (int) value;
+  }
+
+  @Transactional
+  public Appointment completeAppointment(Long appointmentId, CompleteAppointmentRequest request) {
+    Appointment appointment = findAppointment(appointmentId);
+    if (appointment.getStatus() != AppointmentStatus.CHECKED_IN) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only CHECKED_IN appointments can be completed");
+    }
+    int serviceFee = parseNonNegativeInt(request != null ? request.getServiceFee() : null, "serviceFee");
+    String rawCode = request != null ? request.getDiscountCode() : null;
+    String appliedCode;
+    if (rawCode == null || rawCode.isEmpty()) {
+      appliedCode = null;
+    } else if (DISCOUNT_CODE.equals(rawCode)) {
+      appliedCode = DISCOUNT_CODE;
+    } else {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid discountCode");
+    }
+
+    int discountAmount = 0;
+    if (appliedCode != null) {
+      long discountBase = (long) appointment.getConsultationFee() + serviceFee;
+      int roundedDiscount = calculatePercentageRoundedToThousand(discountBase, DISCOUNT_PERCENT);
+      discountAmount = Math.min(roundedDiscount, MAX_DISCOUNT_AMOUNT);
+    }
+
+    long total = (long) appointment.getConsultationFee()
+        + appointment.getRescheduleFee()
+        + serviceFee
+        - discountAmount;
+
+    appointment.setServiceFee(serviceFee);
+    appointment.setDiscountCode(appliedCode);
+    appointment.setDiscountAmount(discountAmount);
+    appointment.setTotalAmount((int) total);
+    appointment.setStatus(AppointmentStatus.COMPLETED);
+    appointment.setCompletedDate(getToday());
+    return appointmentRepository.save(appointment);
+  }
+
+  public Map<String, Object> getDoctorReport(String rawFrom, String rawTo) {
+    LocalDate from = parseStrictDate(rawFrom, "from");
+    LocalDate to = parseStrictDate(rawTo, "to");
+    if (from.isAfter(to)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "from date must not be after to date");
+    }
+    Map<Long, DoctorReportRow> rows = new LinkedHashMap<>();
+    for (Doctor doctor : doctorRepository.findAllByOrderByIdAsc()) {
+      rows.put(
+          doctor.getId(),
+          new DoctorReportRow(doctor.getId(), doctor.getName(), doctor.getSpecialty(), 0, 0, 0L));
+    }
+    for (Appointment appointment : appointmentRepository.findByAppointmentDateBetween(from, to)) {
+      DoctorReportRow row = rows.get(appointment.getDoctor().getId());
+      if (row == null) {
+        continue;
+      }
+      if (appointment.getStatus() == AppointmentStatus.COMPLETED) {
+        row.incrementCompleted(appointment.getTotalAmount());
+      } else if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+        row.incrementCancelled();
+      }
+    }
+    return Map.of("from", from.toString(), "to", to.toString(), "doctors", List.copyOf(rows.values()));
   }
 }

@@ -56,3 +56,27 @@ export async function rescheduleAppointment(id, payload) {
 export async function fetchAppointmentHistory(id) {
   return parseResponse(await fetch(`/api/appointments/${id}/history`));
 }
+
+export async function completeAppointment(id, { serviceFee, discountCode }) {
+  let normalizedFee = null;
+  if (serviceFee !== "" && serviceFee !== null && serviceFee !== undefined) {
+    normalizedFee =
+      typeof serviceFee === "string" && /^\d+$/.test(serviceFee)
+        ? Number(serviceFee)
+        : serviceFee;
+  }
+  return parseResponse(
+    await fetch(`/api/appointments/${id}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ serviceFee: normalizedFee, discountCode }),
+    })
+  );
+}
+
+export async function fetchDoctorReport({ from, to }) {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  return parseResponse(await fetch(`/api/reports/doctors?${params.toString()}`));
+}
